@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turnix · Panel Médico</title>
+<link rel="stylesheet" href="/css/turnix.css">
+<script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+<script src="/js/turnix.js"></script>
+<style>
+  body { padding: 20px; }
+  .dashboard { display:grid; grid-template-columns: 1fr 2fr; gap:24px; max-width:1100px; margin:20px auto; }
+  @media (max-width:900px){ .dashboard { grid-template-columns: 1fr; } }
+  .header { display:flex; justify-content:space-between; align-items:center; padding-bottom:14px; border-bottom:2px solid var(--border); margin-bottom:16px; }
+  .header h2 { margin:0; }
+  .gear { background:none; border:none; font-size:24px; cursor:pointer; color:var(--muted); transition:transform .3s; }
+  .gear:hover { transform:rotate(90deg); color:var(--primary); }
+  .reputacion { background:#F8FAFC; padding:18px; border-radius:12px; margin:14px 0; border:1px solid var(--border); text-align:center; }
+  .reputacion .big { font-size:30px; font-weight:800; color:#F59E0B; }
+  .turno-item { background:#F8FBFE; margin:10px 0; padding:14px; border-radius:12px; display:flex; justify-content:space-between; align-items:center; border-left:5px solid var(--primary); transition:transform .2s; }
+  .turno-item:hover { transform: translateX(6px); }
+  .log { font-size:13px; color:var(--muted); height:120px; overflow-y:auto; background:#FCFCFC; padding:12px; border:1px solid var(--border); border-radius:10px; }
+  .chat-box { display:none; }
+  .chat-box.show { display:block; animation: fadeIn .3s ease-out; }
+  .chat-input { display:flex; gap:8px; align-items:center; }
+  .chat-input .attach {
+    width:44px; height:44px; border-radius:10px;
+    background: var(--border); color:var(--text);
+    border:none; cursor:pointer; font-size:18px;
+    display:flex; align-items:center; justify-content:center; flex-shrink:0;
+  }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="login-screen" style="max-width:420px; margin:60px auto;">
+  <div class="card">
+    <h2 style="text-align:center; color:var(--primary); margin-top:0;">🏥 Turnix · Panel Médico</h2>
+    <div class="form-group"><label>Usuario</label><input type="text" id="login-user" value="medico1"></div>
+    <div class="form-group"><label>Contraseña</label><input type="password" id="login-pass" value="1234"></div>
+    <button class="btn full" onclick="iniciarSesion()">Entrar al panel</button>
+    <div style="text-align:center; margin-top:14px;">
+      <a href="/acceso.html" style="color:var(--muted);">← Volver al inicio</a>
+    </div>
+  </div>
+</div>
+
+<!-- DASHBOARD -->
+<div id="dashboard" class="dashboard hidden">
+  <!-- Columna izquierda: perfil -->
+  <div class="card">
+    <div class="header">
+      <div style="display:flex; gap:14px; align-items:center;">
+        <img id="img-perfil" class="avatar" style="width:60px; height:60px;">
+        <div>
+          <h2 id="nombre-medico">Médico</h2>
+          <span style="font-size:12px; color:var(--success);">🟢 Online</span>
+        </div>
+      </div>
+      <button class="gear" onclick="abrirAjustes()">⚙️</button>
+    </div>
+
+    <div class="reputacion">
+      <div class="big">⭐ <span id="media">0.0</span></div>
+      <div style="color:var(--muted); font-size:13px;">(<span id="total-votos">0</span> valoraciones)</div>
+    </div>
+
+    <div class="log" id="log">Esperando actividad...</div>
+
+    <hr style="border:0; border-top:1px solid var(--border); margin:16px 0;">
+
+    <button class="btn full" style="background:var(--accent);" onclick="llamarSiguiente()">🔔 Llamar siguiente turno</button>
+    <button class="btn ghost full" style="margin-top:8px;" onclick="cerrarSesion()">Cerrar sesión</button>
+  </div>
+
+  <!-- Columna derecha: turnos y chat -->
+  <div class="card">
+    <h2 style="margin-top:0;">⏳ Pacientes en espera</h2>
+    <div id="lista-turnos"></div>
+
+    <div id="panel-chat" class="chat-box" style="border-top:2px solid var(--border); margin-top:16px; padding-top:16px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 style="margin:0;">💬 Consulta con <span id="paciente-chat" style="color:var(--primary);">…</span></h3>
+        <div style="display:flex; gap:8px;">
+          <button class="btn" style="background:#9b59b6; padding:8px 14px;" onclick="iniciarVideoLlamada()">📹 Cámara</button>
+          <button class="btn danger" style="padding:8px 14px;" onclick="finalizarConsulta()">Finalizar</button>
+        </div>
+      </div>
+      <div class="chat-window" id="chat-window"></div>
+      <div class="chat-input" style="margin-top:10px;">
+        <button class="attach" onclick="document.getElementById('input-img').click()">📎</button>
+        <input type="file" id="input-img" accept="image/*" class="hidden" onchange="enviarImagen(this)">
+        <input type="text" id="msg-input" placeholder="Escribe un mensaje..." onkeypress="if(event.key==='Enter')enviarMensaje()">
+        <button class="btn" onclick="enviarMensaje()">Enviar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- AJUSTES -->
+<div id="modal-ajustes" class="modal-overlay">
+  <div class="modal-content">
+    <button class="close-modal" onclick="cerrarAjustes()">✕</button>
+    <h3 style="margin-top:0; color:var(--primary);">⚙️ Ajustes del profesional</h3>
+    <div class="form-group">
+      <label>Foto de perfil</label>
+      <input type="file" id="adj-foto" accept="image/*">
+    </div>
+    <div class="form-group"><label>Nombre a mostrar</label><input type="text" id="adj-nombre"></div>
+    <hr>
+    <div class="form-group"><label>Contraseña actual (requerida)</label><input type="password" id="adj-pass-old"></div>
+    <div class="form-group"><label>Nueva contraseña (opcional)</label><input type="password" id="adj-pass-new"></div>
+    <button class="btn secondary full" onclick="guardarAjustes()">Guardar cambios</button>
+  </div>
+</div>
+
+<!-- VISOR -->
+<div id="modal-visor" class="modal-overlay" onclick="cerrarVisor()" style="cursor:zoom-out;">
+  <img id="visor-img" style="max-width:90%; max-height:90%; border-radius:12px;">
+</div>
+
+<!-- VIDEO -->
+<div id="video-wrap" class="video-wrap">
+  <video id="remote-video" autoplay playsinline></video>
+  <video id="local-video" class="video-local" autoplay muted playsinline></video>
+  <div class="video-controls">
+    <button class="btn danger" onclick="colgarVideo()" style="padding:6px 14px; font-size:13px;">Colgar</button>
+  </div>
+</div>
+
+<script>
+const { api, ws, toast } = Turnix;
+
+let pacienteActual = null;     // {id, nombre}
+let turnoActualId = null;
+let pc = null, localStream = null;
+
+function log(t) {
+  const d = document.getElementById('log');
+  d.innerHTML = `[${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}] ${t}<br>` + d.innerHTML;
+}
+function escapeHTML(s){return (s||'').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));}
+
+async function iniciarSesion() {
+  try {
+    const u = document.getElementById('login-user').value.trim();
+    const p = document.getElementById('login-pass').value;
+    const r = await api.login(u, p);
+    if (r.rol !== 'MEDICO' && r.rol !== 'ADMIN') {
+      toast('Esta cuenta no es de personal médico', 'error'); return;
+    }
+    api.setSession(r.token, r);
+    await iniciarApp();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function iniciarApp() {
+  document.getElementById('login-screen').classList.add('hidden');
+  document.getElementById('dashboard').classList.remove('hidden');
+  const me = await api.me();
+  actualizarPerfilUI(me);
+  await ws.connect({
+    onCola: actualizarColaUI,
+    onChat: m => pintarMensajeFromDTO(m),
+    onValoracion: v => {
+      document.getElementById('media').textContent = v.media.toFixed(1);
+      document.getElementById('total-votos').textContent = v.totalVotos;
+      log('⭐ ¡Nueva valoración recibida!');
+    },
+    onWebRTC: onWebRTCSignal,
+    onSistema: () => {},
+    onLlamada: () => {},
+    onChatSelf: () => {},
+  });
+  await refrescarCola();
+}
+
+function actualizarPerfilUI(me) {
+  document.getElementById('nombre-medico').textContent = me.nombreCompleto || me.usuario;
+  document.getElementById('img-perfil').src = me.tieneFoto ? api.fotoUrl(me.id) : api.fotoUrl(null);
+  document.getElementById('media').textContent = (me.mediaValoraciones || 0).toFixed(1);
+  document.getElementById('total-votos').textContent = me.totalVotos || 0;
+}
+
+async function refrescarCola() {
+  try { actualizarColaUI({turnos: await api.cola()}); } catch {}
+}
+function actualizarColaUI(data) {
+  const cont = document.getElementById('lista-turnos');
+  cont.innerHTML = '';
+  (data.turnos || []).forEach(t => {
+    const div = document.createElement('div');
+    div.className = 'turno-item';
+    div.innerHTML = `<span>🎫 <b>${escapeHTML(t.cliente)}</b> — Turno #${t.numero}</span>`;
+    cont.appendChild(div);
+  });
+  if (!data.turnos || !data.turnos.length) cont.innerHTML = '<div style="color:var(--muted); padding:14px;">No hay pacientes en espera.</div>';
+}
+
+async function llamarSiguiente() {
+  try {
+    const t = await api.llamarSiguiente();
+    pacienteActual = { id: t.pacienteId, nombre: t.cliente };
+    turnoActualId = t.id;
+    abrirChat();
+    log('📋 Atendiendo a: ' + t.cliente);
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+function abrirChat() {
+  document.getElementById('paciente-chat').textContent = pacienteActual.nombre;
+  document.getElementById('panel-chat').classList.add('show');
+  document.getElementById('chat-window').innerHTML = '';
+  alertaSistema('🔒 Conexión segura con ' + pacienteActual.nombre);
+  document.getElementById('msg-input').focus();
+}
+
+function alertaSistema(t) {
+  const w = document.getElementById('chat-window');
+  const d = document.createElement('div'); d.className='bubble system'; d.textContent=t;
+  w.appendChild(d); w.scrollTop=w.scrollHeight;
+}
+function pintarMensajeFromDTO(m) {
+  const me = api.user();
+  const tipo = String(m.emisorId) === String(me.id) ? 'me' : 'them';
+  const w = document.getElementById('chat-window');
+  const d = document.createElement('div'); d.className = 'bubble ' + tipo;
+  let body = '';
+  if (m.tipo === 'IMAGEN') {
+    body = `<img src="${api.imagenUrl(m.imagenId)}" onclick="abrirVisor(this.src)">`;
+  } else {
+    body = escapeHTML(m.contenido);
+  }
+  d.innerHTML = `<b>${escapeHTML(m.emisorNombre)}</b><br>${body}<span class="ts">${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span>`;
+  w.appendChild(d); w.scrollTop=w.scrollHeight;
+}
+
+async function enviarMensaje() {
+  const i = document.getElementById('msg-input');
+  if (!i.value.trim() || !pacienteActual) return;
+  try {
+    const m = await api.enviarMensaje(pacienteActual.id, i.value.trim());
+    pintarMensajeFromDTO(m);
+    i.value = '';
+  } catch (e) { toast(e.message, 'error'); }
+}
+async function enviarImagen(input) {
+  if (!input.files[0] || !pacienteActual) return;
+  try {
+    const m = await api.enviarImagen(pacienteActual.id, input.files[0]);
+    pintarMensajeFromDTO(m);
+    input.value = '';
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function finalizarConsulta() {
+  if (!turnoActualId) { toast('No hay consulta activa', 'warn'); return; }
+  try {
+    await api.finalizar(turnoActualId);
+    log('🛑 Consulta finalizada');
+    document.getElementById('panel-chat').classList.remove('show');
+    pacienteActual = null; turnoActualId = null;
+    colgarVideo();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ---------- Ajustes ----------
+function abrirAjustes() {
+  const me = api.user();
+  document.getElementById('adj-nombre').value = me.nombreCompleto || '';
+  document.getElementById('modal-ajustes').classList.add('show');
+}
+function cerrarAjustes() { document.getElementById('modal-ajustes').classList.remove('show'); }
+
+async function guardarAjustes() {
+  const passOld = document.getElementById('adj-pass-old').value;
+  if (!passOld) { toast('Introduce tu contraseña actual', 'error'); return; }
+  try {
+    await api.actualizarPerfil({
+      nombreCompleto: document.getElementById('adj-nombre').value,
+      passwordActual: passOld,
+      passwordNueva: document.getElementById('adj-pass-new').value
+    });
+    const file = document.getElementById('adj-foto').files[0];
+    if (file) await api.subirFoto(file);
+    const me = await api.me();
+    api.setSession(api.token(), { ...api.user(), nombreCompleto: me.nombreCompleto });
+    actualizarPerfilUI(me);
+    toast('Cambios guardados', 'success');
+    cerrarAjustes();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+function abrirVisor(src){document.getElementById('visor-img').src=src;document.getElementById('modal-visor').classList.add('show');}
+function cerrarVisor(){document.getElementById('modal-visor').classList.remove('show');}
+function cerrarSesion(){api.clearSession();ws.disconnect();location.reload();}
+
+// ---------- VIDEOLLAMADA ----------
+async function getLocalStream() {
+  if (!localStream) {
+    localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    document.getElementById('local-video').srcObject = localStream;
+  }
+  return localStream;
+}
+function crearPeer(target) {
+  pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  pc.onicecandidate = e => { if (e.candidate && target) ws.sendSignal('ICE', target, e.candidate); };
+  pc.ontrack = e => { document.getElementById('remote-video').srcObject = e.streams[0]; };
+  return pc;
+}
+async function iniciarVideoLlamada() {
+  if (!pacienteActual) { toast('No hay paciente activo', 'error'); return; }
+  try {
+    document.getElementById('video-wrap').classList.add('show');
+    await getLocalStream();
+    crearPeer(pacienteActual.id);
+    localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    ws.sendSignal('OFFER', pacienteActual.id, offer);
+    alertaSistema('📹 Iniciando videollamada con el paciente');
+  } catch (e) { toast('Error al iniciar cámara: ' + e.message, 'error'); }
+}
+async function onWebRTCSignal(msg) {
+  document.getElementById('video-wrap').classList.add('show');
+  if (msg.tipo === 'OFFER') {
+    if (!pacienteActual) pacienteActual = { id: msg.de, nombre: 'Paciente' };
+    if (!pc) { await getLocalStream(); crearPeer(msg.de); localStream.getTracks().forEach(t => pc.addTrack(t, localStream)); }
+    await pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
+    const ans = await pc.createAnswer();
+    await pc.setLocalDescription(ans);
+    ws.sendSignal('ANSWER', msg.de, ans);
+  } else if (msg.tipo === 'ANSWER') {
+    if (pc) await pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
+  } else if (msg.tipo === 'ICE') {
+    if (pc) try { await pc.addIceCandidate(new RTCIceCandidate(msg.payload)); } catch {}
+  } else if (msg.tipo === 'BYE') {
+    colgarVideo();
+  }
+}
+function colgarVideo() {
+  if (pc) try { pc.close(); } catch {}
+  pc = null;
+  if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+  document.getElementById('video-wrap').classList.remove('show');
+  document.getElementById('remote-video').srcObject = null;
+  document.getElementById('local-video').srcObject = null;
+  if (pacienteActual) ws.sendSignal('BYE', pacienteActual.id, {});
+}
+
+// Restaurar sesión
+document.addEventListener('DOMContentLoaded', () => {
+  if (api.token()) iniciarApp().catch(() => api.clearSession());
+});
+</script>
+</body>
+</html>

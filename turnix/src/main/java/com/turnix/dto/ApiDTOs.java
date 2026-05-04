@@ -1,0 +1,53 @@
+package com.turnix.dto;
+
+import com.turnix.model.Mensaje;
+import com.turnix.model.Turno;
+import com.turnix.model.Usuario;
+import java.time.LocalDateTime;
+
+public class ApiDTOs {
+
+    public record TurnoDTO(Long id, Integer numero, String cliente, Long pacienteId,
+                           String estado, LocalDateTime fecha) {
+        public static TurnoDTO from(Turno t) {
+            return new TurnoDTO(t.getId(), t.getNumeroTurno(), t.getCliente(),
+                    t.getPaciente() != null ? t.getPaciente().getId() : null,
+                    t.getEstado().name(), t.getFecha());
+        }
+    }
+
+    public record MensajeDTO(Long id, Long turnoId, Long emisorId, String emisorNombre,
+                             String tipo, String contenido, Long imagenId,
+                             LocalDateTime fechaEnvio) {
+        public static MensajeDTO from(Mensaje m) {
+            return new MensajeDTO(
+                    m.getId(),
+                    m.getTurno() != null ? m.getTurno().getId() : null,
+                    m.getEmisor().getId(),
+                    m.getEmisor().getNombreCompleto() != null ? m.getEmisor().getNombreCompleto() : m.getEmisor().getUsuario(),
+                    m.getTipo().name(),
+                    m.getContenido(),
+                    m.getTipo() == Mensaje.Tipo.IMAGEN ? m.getId() : null,
+                    m.getFechaEnvio());
+        }
+    }
+
+    public record PerfilDTO(Long id, String usuario, String nombreCompleto, String email, String rol,
+                            boolean tieneFoto, double mediaValoraciones, int totalVotos) {
+        public static PerfilDTO from(Usuario u) {
+            return new PerfilDTO(u.getId(), u.getUsuario(), u.getNombreCompleto(), u.getEmail(),
+                    u.getRol().name(), u.getFotoPerfil() != null && u.getFotoPerfil().length > 0,
+                    u.getMedia(), u.getTotalVotos());
+        }
+    }
+
+    public record ColaUpdateDTO(int total, java.util.List<TurnoDTO> turnos) {}
+
+    public record ChatMessageRequest(Long destinatarioId, String contenido) {}
+
+    public record SignalingMessage(String tipo, Long de, Long para, Object payload) {}
+
+    public record ValoracionRequest(Long medicoId, int estrellas) {}
+
+    public record ValoracionResponse(double media, int totalVotos) {}
+}
