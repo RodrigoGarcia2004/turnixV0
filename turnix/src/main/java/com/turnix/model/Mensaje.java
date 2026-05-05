@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 @Setter
 public class Mensaje {
 
-    public enum Tipo { TEXTO, IMAGEN }
+    public enum Tipo { TEXTO, IMAGEN, SISTEMA }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

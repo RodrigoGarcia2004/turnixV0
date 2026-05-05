@@ -3,16 +3,20 @@ package com.turnix.dto;
 import com.turnix.model.Mensaje;
 import com.turnix.model.Turno;
 import com.turnix.model.Usuario;
+import com.turnix.model.Valoracion;
 import java.time.LocalDateTime;
 
 public class ApiDTOs {
 
     public record TurnoDTO(Long id, Integer numero, String cliente, Long pacienteId,
-                           String estado, LocalDateTime fecha) {
+                           Long medicoId, String medicoNombre,
+                           String estado, LocalDateTime fecha, LocalDateTime fechaFinalizado) {
         public static TurnoDTO from(Turno t) {
             return new TurnoDTO(t.getId(), t.getNumeroTurno(), t.getCliente(),
                     t.getPaciente() != null ? t.getPaciente().getId() : null,
-                    t.getEstado().name(), t.getFecha());
+                    t.getMedico() != null ? t.getMedico().getId() : null,
+                    t.getMedico() != null ? (t.getMedico().getNombreCompleto() != null ? t.getMedico().getNombreCompleto() : t.getMedico().getUsuario()) : null,
+                    t.getEstado().name(), t.getFecha(), t.getFechaFinalizado());
         }
     }
 
@@ -23,8 +27,10 @@ public class ApiDTOs {
             return new MensajeDTO(
                     m.getId(),
                     m.getTurno() != null ? m.getTurno().getId() : null,
-                    m.getEmisor().getId(),
-                    m.getEmisor().getNombreCompleto() != null ? m.getEmisor().getNombreCompleto() : m.getEmisor().getUsuario(),
+                    m.getEmisor() != null ? m.getEmisor().getId() : null,
+                    m.getEmisor() != null
+                            ? (m.getEmisor().getNombreCompleto() != null ? m.getEmisor().getNombreCompleto() : m.getEmisor().getUsuario())
+                            : "Sistema",
                     m.getTipo().name(),
                     m.getContenido(),
                     m.getTipo() == Mensaje.Tipo.IMAGEN ? m.getId() : null,
@@ -47,7 +53,18 @@ public class ApiDTOs {
 
     public record SignalingMessage(String tipo, Long de, Long para, Object payload) {}
 
-    public record ValoracionRequest(Long medicoId, int estrellas) {}
+    public record ValoracionRequest(Long medicoId, Long turnoId, int estrellas, String comentario) {}
 
     public record ValoracionResponse(double media, int totalVotos) {}
+
+    public record ValoracionDTO(Long id, int estrellas, String comentario, String pacienteNombre,
+                                Long turnoId, LocalDateTime fecha) {
+        public static ValoracionDTO from(Valoracion v) {
+            String nom = v.getPaciente() != null
+                    ? (v.getPaciente().getNombreCompleto() != null ? v.getPaciente().getNombreCompleto() : v.getPaciente().getUsuario())
+                    : "Anónimo";
+            return new ValoracionDTO(v.getId(), v.getEstrellas(), v.getComentario(), nom,
+                    v.getTurno() != null ? v.getTurno().getId() : null, v.getFecha());
+        }
+    }
 }

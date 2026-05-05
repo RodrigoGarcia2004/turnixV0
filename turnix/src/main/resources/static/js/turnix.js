@@ -48,9 +48,12 @@ const Turnix = (() => {
     pedirTurno() { return this.req('/api/turnos/pedir', { method: 'POST' }); },
     llamarSiguiente() { return this.req('/api/turnos/llamar-siguiente', { method: 'POST' }); },
     finalizar(id) { return this.req('/api/turnos/' + id + '/finalizar', { method: 'POST' }); },
-    valorar(medicoId, estrellas) {
-      return this.req('/api/turnos/valorar', { method: 'POST', body: JSON.stringify({ medicoId, estrellas }) });
+    valorar(medicoId, estrellas, comentario, turnoId) {
+      return this.req('/api/turnos/valorar', { method: 'POST', body: JSON.stringify({ medicoId, estrellas, comentario, turnoId }) });
     },
+    historial() { return this.req('/api/turnos/historial'); },
+    mensajesTurno(id) { return this.req('/api/turnos/' + id + '/mensajes'); },
+    valoracionesRecibidas() { return this.req('/api/turnos/valoraciones'); },
     enviarMensaje(destinatarioId, contenido) {
       return this.req('/api/chat/enviar', { method: 'POST', body: JSON.stringify({ destinatarioId, contenido }) });
     },

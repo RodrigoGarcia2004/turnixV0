@@ -1,82 +1,70 @@
 # Turnix · PRD
 
-## Problem statement (original del usuario)
-El usuario tenía un proyecto Java + sockets puros + 3 HTML estáticos + MySQL en XAMPP llamado "Entrega_3.1_Turnix". Pidió:
-1. Migrarlo TODO a Spring Boot manteniendo la misma funcionalidad.
-2. Recomendación de BD para producción → MySQL en Railway/Aiven.
-3. Videollamada con WebRTC + WebSocket (STOMP).
-4. Foto de perfil guardada como BLOB en BD, persistente entre sesiones.
-5. Imágenes en chat.
-6. Valoración del médico al finalizar consulta.
-7. Posibilidad de desplegar en URL pública (Docker‑ready).
+## Problem statement
+Migrar app médica de Java sockets puros + 3 HTML + MySQL XAMPP a **Spring Boot 3** con todas las mejoras solicitadas.
 
 ## Stack final
-- Spring Boot 3.2 · Java 17 · Maven
-- Spring Security + JWT (jjwt 0.12) + BCrypt
-- Spring Data JPA + MySQL (prod) / H2 (dev)
-- Spring WebSocket + STOMP + SockJS
-- WebRTC peer‑to‑peer con STUN público (Google)
-- Frontend vanilla HTML/CSS/JS
+Spring Boot 3.2 · Java 17 · Maven · Spring Security + JWT · BCrypt · Spring Data JPA (MySQL prod / H2 dev) · WebSocket STOMP + SockJS · WebRTC peer‑to‑peer · HTML+CSS+JS vanilla.
 
-## Estructura
-```
-/app/turnix/
-├── pom.xml, Dockerfile, README.md, .env.example, .gitignore
-└── src/main/
-    ├── java/com/turnix/
-    │   ├── TurnixApplication.java
-    │   ├── config/      SecurityConfig, WebSocketConfig, DataSeeder
-    │   ├── controller/  Auth, Perfil, Turno, Chat, WebRTC, Home
-    │   ├── dto/         ApiDTOs, AuthDTOs
-    │   ├── model/       Usuario, Turno, Mensaje
-    │   ├── repository/  3 repositorios JPA
-    │   ├── security/    JwtUtil, JwtAuthFilter
-    │   └── service/     Auth, Perfil, Turno, Chat
-    └── resources/
-        ├── application.properties (MySQL por defecto)
-        ├── application-h2.properties (modo dev sin BD)
-        └── static/      acceso.html, paciente.html, medico.html, css/, js/
-```
+## Funcionalidades implementadas (probadas E2E)
 
-## Funcionalidades implementadas (✅ probadas)
-- Auth: login/register con BCrypt + JWT (probado curl + e2e Playwright)
-- Cola de turnos en tiempo real vía STOMP `/topic/cola`
-- Pedir turno con prevención de duplicados
-- Llamar siguiente turno (con notificación STOMP al paciente concreto)
-- Chat texto privado paciente↔médico
-- Chat con imágenes (multipart, guardadas como LONGBLOB)
-- Foto de perfil (subir/leer/persistir en BD como LONGBLOB) — probado e2e con curl
-- Cambio de nombre y contraseña (con verificación de password actual)
-- Finalizar consulta + redirección automática a valoración
-- Valoración del médico (1‑5 estrellas) + cálculo de media
-- Videollamada WebRTC peer‑to‑peer con señalización STOMP `/app/webrtc` y `/user/queue/webrtc`
+### Auth y perfil
+- Login/registro con BCrypt + JWT.
+- Foto de perfil persistida como LONGBLOB en BD; URL pública `/api/perfil/foto/{id}`.
+- Edición de nombre y contraseña con verificación.
 
-## Bugs del proyecto original que se corrigieron
-- Contraseñas en texto plano → ahora BCrypt
-- `CONFIG_UPDATE_PACIENTE/MEDICO` que el front enviaba pero el server NO procesaba → ahora hay endpoint REST real
-- Foto de perfil que no se persistía → ahora se guarda en BD como BLOB
-- "Dr. Garcia" hardcodeado como fallback del nombre del médico → ahora viaja en el evento STOMP `/user/queue/llamada`
-- Imágenes del chat enviadas como base64 por WS (saturaba) → ahora multipart + URL `/api/chat/imagen/{id}`
-- Cualquier mensaje sin auth → ahora todo va con JWT
-- Videollamada solo abría cámara local (no era real) → ahora peer-to-peer real con offer/answer/ICE
+### Turnos
+- Cola en tiempo real vía STOMP `/topic/cola`.
+- Pedir turno con prevención de duplicados.
+- Llamar siguiente con notificación al paciente concreto.
+- Finalizar consulta con cierre automático del estado.
 
-## Próximos pasos sugeridos (Action Items)
-1. **Subir a tu GitHub** con el botón "Save to GitHub" del chat de Emergent.
-2. **Migrar BD**: dump de XAMPP (`mysqldump -u root -p turnix > turnix.sql`) → restaurar en Railway/Aiven (ver README.md sección "Despliegue").
-3. **Probar localmente con XAMPP**: `cd turnix && mvn spring-boot:run`
-4. **Desplegar en Railway**: New Project → Provision MySQL → Deploy from GitHub → variables del README.
+### Chat
+- Texto y multimedia (imágenes como BLOB).
+- Vinculado al turno EN_CONSULTA automáticamente.
+- **Mensajes SISTEMA automáticos** al iniciar (2 mensajes: "🔒 Consulta iniciada..." y "👋 Hola..., soy ...") y al finalizar ("🛑 Consulta finalizada por el médico"). Persistidos para historial.
 
-## Backlog (futuras mejoras)
-- P1: Historial de consultas para el paciente (ver mensajes anteriores)
+### Valoración con comentarios (P1 entregado)
+- Estrellas 1-5 + textarea opcional para comentario.
+- Endpoint `/api/turnos/valoraciones` para que el médico vea todas con comentarios.
+- Modal "Mis valoraciones" en el panel médico que muestra promedio + reseñas individuales.
+
+### Historial de consultas (P1 entregado)
+- Endpoint `/api/turnos/historial` filtra por rol (paciente o médico).
+- Endpoint `/api/turnos/{id}/mensajes` devuelve toda la conversación (incluye SISTEMA).
+- Modal "📜 Mi historial" en paciente y "📜 Historial de consultas" en médico, con detalle de mensajes clickable.
+
+### Videollamada
+- WebRTC peer‑to‑peer (offer/answer/ICE) con señalización por STOMP `/app/webrtc` → `/user/queue/webrtc`.
+- STUN: `stun:stun.l.google.com:19302`.
+
+## Bugs originales corregidos
+- Contraseñas en plano → BCrypt
+- `CONFIG_UPDATE_*` que el server ignoraba → endpoints REST reales
+- Foto de perfil que no persistía → LONGBLOB en BD
+- "Dr. Garcia" hardcodeado → nombre real viaja por STOMP
+- Imágenes base64 saturando WS → multipart + URL
+- Videollamada falsa (solo cámara local) → WebRTC real
+- Sin auth → JWT en cada request y en CONNECT del WS
+- Mensajes sin vínculo a turno → ahora se guardan con `turno_id`
+
+## Entregable
+- `/app/turnix-completo.zip` (52 KB · 55 archivos) – descargable
+- `/app/turnix/` – proyecto Maven listo para `mvn spring-boot:run`
+- También accesible vía URL `http://localhost:8080/downloads/turnix-completo.zip` cuando la app está corriendo
+
+## Próximos pasos (Action Items)
+1. Descargar el ZIP del explorador de archivos del IDE de Emergent (lado izquierdo, ruta `/app/turnix-completo.zip`) o usar "Save to GitHub".
+2. Arrancar local con XAMPP: `cd turnix && mvn spring-boot:run` → `http://localhost:8080`.
+3. Para producción: Railway con MySQL siguiendo README sección "Despliegue".
+
+## Backlog
 - P1: Notificaciones por email al asignar turno (SendGrid)
-- P2: Auditoría/logs por turno (rol SUPERVISOR)
-- P2: Documentos PDF subidos por el paciente (analíticas)
-- P2: PWA + notificaciones push
-- P2: Sala virtual para varios pacientes con triaje
-- P2: Dashboard de estadísticas del médico (tiempo medio de atención)
-
-## Enhancement sugerido (engagement)
-**¿Y si añadimos un sistema de "valoración con comentario"?** Ahora mismo el paciente solo da estrellas. Si pudiera escribir 1‑2 frases ("muy amable", "explicó muy bien"), eso enriquecería el perfil del médico, daría feedback útil y los pacientes se sentirían más implicados con la app. Lo podemos añadir en una iteración corta.
+- P2: Subida de PDFs por el paciente
+- P2: Dashboard de estadísticas para el médico (tiempo medio de atención, tasa de satisfacción)
+- P2: PWA + push notifications
+- P2: Filtros y búsqueda en el historial
 
 ## Fechas
-- 2026-01-04: MVP completo migrado de Java sockets puros → Spring Boot + STOMP + JWT + WebRTC.
+- 2026-01-04: MVP completo.
+- 2026-01-05: Historial de consultas + comentarios en valoración + mensajes SISTEMA persistidos + ZIP de entrega.

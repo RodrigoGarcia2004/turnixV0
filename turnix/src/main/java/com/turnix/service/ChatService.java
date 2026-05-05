@@ -2,8 +2,10 @@ package com.turnix.service;
 
 import com.turnix.dto.ApiDTOs;
 import com.turnix.model.Mensaje;
+import com.turnix.model.Turno;
 import com.turnix.model.Usuario;
 import com.turnix.repository.MensajeRepository;
+import com.turnix.repository.TurnoRepository;
 import com.turnix.repository.UsuarioRepository;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
@@ -12,17 +14,21 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 @Service
 public class ChatService {
 
     private final MensajeRepository mensajeRepo;
     private final UsuarioRepository usuarioRepo;
+    private final TurnoRepository turnoRepo;
     private final SimpMessagingTemplate broker;
 
-    public ChatService(MensajeRepository mensajeRepo, UsuarioRepository usuarioRepo, SimpMessagingTemplate broker) {
+    public ChatService(MensajeRepository mensajeRepo, UsuarioRepository usuarioRepo,
+                       TurnoRepository turnoRepo, SimpMessagingTemplate broker) {
         this.mensajeRepo = mensajeRepo;
         this.usuarioRepo = usuarioRepo;
+        this.turnoRepo = turnoRepo;
         this.broker = broker;
     }
 
@@ -35,12 +41,13 @@ public class ChatService {
         m.setTipo(Mensaje.Tipo.TEXTO);
         m.setContenido(texto);
         m.setFechaEnvio(LocalDateTime.now());
+        // Vincular al turno EN_CONSULTA entre emisor y destino (si existe)
+        Optional<Turno> activo = turnoRepo.findEnConsultaEntre(emisor, destino);
+        activo.ifPresent(m::setTurno);
         m = mensajeRepo.save(m);
 
         ApiDTOs.MensajeDTO dto = ApiDTOs.MensajeDTO.from(m);
-        // Enviar al destinatario
         broker.convertAndSendToUser(destino.getUsuario(), "/queue/chat", dto);
-        // Eco al emisor (para sincronizar varias pestañas)
         broker.convertAndSendToUser(emisor.getUsuario(), "/queue/chat-self", dto);
         return dto;
     }
@@ -60,6 +67,8 @@ public class ChatService {
         m.setImagen(file.getBytes());
         m.setImagenMime(file.getContentType() != null ? file.getContentType() : "image/jpeg");
         m.setFechaEnvio(LocalDateTime.now());
+        Optional<Turno> activo = turnoRepo.findEnConsultaEntre(emisor, destino);
+        activo.ifPresent(m::setTurno);
         m = mensajeRepo.save(m);
 
         ApiDTOs.MensajeDTO dto = ApiDTOs.MensajeDTO.from(m);

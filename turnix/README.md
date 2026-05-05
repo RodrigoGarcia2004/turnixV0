@@ -129,7 +129,10 @@ turnix/
 | POST | `/api/turnos/pedir` | Pedir turno (paciente) |
 | POST | `/api/turnos/llamar-siguiente` | Llamar siguiente (médico) |
 | POST | `/api/turnos/{id}/finalizar` | Finalizar consulta |
-| POST | `/api/turnos/valorar` | Enviar valoración |
+| POST | `/api/turnos/valorar` | Enviar valoración (estrellas + comentario) |
+| GET | `/api/turnos/historial` | Historial de consultas COMPLETADO del usuario |
+| GET | `/api/turnos/{id}/mensajes` | Mensajes de un turno (incluye SISTEMA) |
+| GET | `/api/turnos/valoraciones` | Valoraciones recibidas por el médico (con comentarios) |
 | POST | `/api/chat/enviar` | Enviar mensaje |
 | POST | `/api/chat/imagen` | Enviar imagen (multipart) |
 | GET | `/api/chat/imagen/{id}` | Descargar imagen del chat |

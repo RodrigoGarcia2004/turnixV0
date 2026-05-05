@@ -72,6 +72,8 @@
     <hr style="border:0; border-top:1px solid var(--border); margin:16px 0;">
 
     <button class="btn full" style="background:var(--accent);" onclick="llamarSiguiente()">🔔 Llamar siguiente turno</button>
+    <button class="btn full" style="margin-top:8px; background:#f39c12;" onclick="verValoraciones()">⭐ Ver mis valoraciones</button>
+    <button class="btn ghost full" style="margin-top:8px;" onclick="abrirHistorial()">📜 Historial de consultas</button>
     <button class="btn ghost full" style="margin-top:8px;" onclick="cerrarSesion()">Cerrar sesión</button>
   </div>
 
@@ -119,6 +121,32 @@
 <!-- VISOR -->
 <div id="modal-visor" class="modal-overlay" onclick="cerrarVisor()" style="cursor:zoom-out;">
   <img id="visor-img" style="max-width:90%; max-height:90%; border-radius:12px;">
+</div>
+
+<!-- VALORACIONES -->
+<div id="modal-valoraciones" class="modal-overlay">
+  <div class="modal-content" style="max-width:600px; max-height:85vh; overflow-y:auto;">
+    <button class="close-modal" onclick="cerrarValoraciones()">✕</button>
+    <h3 style="margin-top:0; color:#f39c12;">⭐ Mis valoraciones</h3>
+    <div id="resumen-valoraciones" style="background:#FFF8E1; padding:14px; border-radius:12px; text-align:center; margin-bottom:12px;"></div>
+    <div id="lista-valoraciones" style="display:flex; flex-direction:column; gap:10px;"></div>
+  </div>
+</div>
+
+<!-- HISTORIAL -->
+<div id="modal-historial" class="modal-overlay">
+  <div class="modal-content" style="max-width:680px; max-height:85vh; overflow-y:auto;">
+    <button class="close-modal" onclick="cerrarHistorial()">✕</button>
+    <h3 style="margin-top:0; color:var(--primary);">📜 Historial de consultas atendidas</h3>
+    <div id="lista-historial" style="display:flex; flex-direction:column; gap:10px;"></div>
+    <div id="detalle-historial" class="hidden" style="margin-top:18px; border-top:2px solid var(--border); padding-top:14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h4 style="margin:0;">💬 Mensajes</h4>
+        <button class="btn ghost" style="padding:6px 12px; font-size:13px;" onclick="cerrarDetalle()">Volver al listado</button>
+      </div>
+      <div id="historial-mensajes" class="chat-window" style="height:300px; background:#FCFCFC;"></div>
+    </div>
+  </div>
 </div>
 
 <!-- VIDEO -->
@@ -223,6 +251,10 @@ function alertaSistema(t) {
   w.appendChild(d); w.scrollTop=w.scrollHeight;
 }
 function pintarMensajeFromDTO(m) {
+  if (m.tipo === 'SISTEMA') {
+    alertaSistema(m.contenido);
+    return;
+  }
   const me = api.user();
   const tipo = String(m.emisorId) === String(me.id) ? 'me' : 'them';
   const w = document.getElementById('chat-window');
@@ -296,6 +328,112 @@ async function guardarAjustes() {
 function abrirVisor(src){document.getElementById('visor-img').src=src;document.getElementById('modal-visor').classList.add('show');}
 function cerrarVisor(){document.getElementById('modal-visor').classList.remove('show');}
 function cerrarSesion(){api.clearSession();ws.disconnect();location.reload();}
+
+// ---------- VALORACIONES ----------
+async function verValoraciones() {
+  document.getElementById('modal-valoraciones').classList.add('show');
+  const lista = document.getElementById('lista-valoraciones');
+  const resumen = document.getElementById('resumen-valoraciones');
+  lista.innerHTML = '<div style="text-align:center; color:var(--muted); padding:14px;">Cargando…</div>';
+  try {
+    const me = await api.me();
+    resumen.innerHTML = `<div style="font-size:32px; font-weight:800; color:#f39c12;">⭐ ${me.mediaValoraciones.toFixed(1)}</div>
+      <div style="color:var(--muted);">Promedio sobre <b>${me.totalVotos}</b> valoraciones</div>`;
+    const vals = await api.valoracionesRecibidas();
+    if (!vals.length) {
+      lista.innerHTML = '<div style="text-align:center; color:var(--muted); padding:20px;">Aún no has recibido valoraciones.</div>';
+      return;
+    }
+    lista.innerHTML = '';
+    vals.forEach(v => {
+      const div = document.createElement('div');
+      div.style.cssText = 'background:#F8FBFE; padding:14px; border-radius:12px; border-left:4px solid #F59E0B;';
+      const stars = '★'.repeat(v.estrellas) + '☆'.repeat(5 - v.estrellas);
+      const fecha = new Date(v.fecha).toLocaleString('es-ES', {dateStyle:'short', timeStyle:'short'});
+      const com = v.comentario && v.comentario.trim()
+        ? `<div style="margin-top:8px; font-style:italic; color:var(--text);">"${escapeHTML(v.comentario)}"</div>`
+        : '<div style="margin-top:6px; font-size:12px; color:var(--muted);">(sin comentario)</div>';
+      div.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div style="font-size:18px; color:#F59E0B;">${stars}</div>
+          <div style="font-size:12px; color:var(--muted);">${fecha}</div>
+        </div>
+        <div style="font-size:13px; color:var(--muted); margin-top:4px;">${escapeHTML(v.pacienteNombre)}</div>
+        ${com}`;
+      lista.appendChild(div);
+    });
+  } catch (e) { toast(e.message, 'error'); }
+}
+function cerrarValoraciones(){document.getElementById('modal-valoraciones').classList.remove('show');}
+
+// ---------- HISTORIAL ----------
+async function abrirHistorial() {
+  document.getElementById('detalle-historial').classList.add('hidden');
+  document.getElementById('lista-historial').classList.remove('hidden');
+  document.getElementById('modal-historial').classList.add('show');
+  try {
+    const turnos = await api.historial();
+    const cont = document.getElementById('lista-historial');
+    if (!turnos.length) {
+      cont.innerHTML = '<div style="color:var(--muted); padding:30px; text-align:center;">No has atendido aún ninguna consulta.</div>';
+      return;
+    }
+    cont.innerHTML = '';
+    turnos.forEach(t => {
+      const div = document.createElement('div');
+      div.style.cssText = 'background:#F8FBFE; padding:14px; border-radius:12px; border-left:4px solid var(--success); cursor:pointer; transition:transform .2s;';
+      div.onmouseenter = () => div.style.transform = 'translateX(6px)';
+      div.onmouseleave = () => div.style.transform = '';
+      div.onclick = () => abrirDetalleHistorial(t.id);
+      const fecha = new Date(t.fecha).toLocaleString('es-ES', {dateStyle:'short', timeStyle:'short'});
+      const fin = t.fechaFinalizado ? new Date(t.fechaFinalizado).toLocaleString('es-ES', {dateStyle:'short', timeStyle:'short'}) : '—';
+      div.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <div style="font-weight:700;">Turno #${t.numero} · ${escapeHTML(t.cliente)}</div>
+            <div style="font-size:12px; color:var(--muted); margin-top:4px;">📅 ${fecha} → 🛑 ${fin}</div>
+          </div>
+          <span style="color:var(--primary);">Ver chat →</span>
+        </div>`;
+      cont.appendChild(div);
+    });
+  } catch (e) { toast(e.message, 'error'); }
+}
+function cerrarHistorial(){document.getElementById('modal-historial').classList.remove('show');}
+function cerrarDetalle(){
+  document.getElementById('detalle-historial').classList.add('hidden');
+  document.getElementById('lista-historial').classList.remove('hidden');
+}
+async function abrirDetalleHistorial(turnoId) {
+  try {
+    const mensajes = await api.mensajesTurno(turnoId);
+    const w = document.getElementById('historial-mensajes');
+    w.innerHTML = '';
+    if (!mensajes.length) {
+      w.innerHTML = '<div class="bubble system">No hay mensajes en esta consulta.</div>';
+    } else {
+      const me = api.user();
+      mensajes.forEach(m => {
+        const d = document.createElement('div');
+        if (m.tipo === 'SISTEMA') {
+          d.className = 'bubble system';
+          d.textContent = m.contenido;
+        } else {
+          const tipo = String(m.emisorId) === String(me.id) ? 'me' : 'them';
+          d.className = 'bubble ' + tipo;
+          let body = m.tipo === 'IMAGEN'
+            ? `<img src="${api.imagenUrl(m.imagenId)}" onclick="abrirVisor(this.src)">`
+            : escapeHTML(m.contenido);
+          const hora = new Date(m.fechaEnvio).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+          d.innerHTML = `<b>${escapeHTML(m.emisorNombre)}</b><br>${body}<span class="ts">${hora}</span>`;
+        }
+        w.appendChild(d);
+      });
+    }
+    document.getElementById('lista-historial').classList.add('hidden');
+    document.getElementById('detalle-historial').classList.remove('hidden');
+  } catch (e) { toast(e.message, 'error'); }
+}
 
 // ---------- VIDEOLLAMADA ----------
 async function getLocalStream() {
