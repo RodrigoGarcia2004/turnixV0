@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.time.LocalDateTime;
+
 @Entity
 @Table(name = "usuarios", uniqueConstraints = @UniqueConstraint(columnNames = "usuario"))
 @Getter
@@ -47,6 +49,16 @@ public class Usuario {
 
     @Column(name = "total_votos", nullable = false)
     private Integer totalVotos = 0;
+
+    /** Verificación por email para pacientes. Los médicos/admins se seedean como verificados. */
+    @Column(name = "email_verificado", nullable = false)
+    private Boolean emailVerificado = false;
+
+    @Column(name = "codigo_verificacion", length = 10)
+    private String codigoVerificacion;
+
+    @Column(name = "codigo_expiracion")
+    private LocalDateTime codigoExpiracion;
 
     @Transient
     public double getMedia() {

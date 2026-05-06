@@ -34,4 +34,22 @@ public class AuthController {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
+
+    @PostMapping("/verify")
+    public ResponseEntity<?> verify(@RequestBody AuthDTOs.VerifyRequest req) {
+        try {
+            return ResponseEntity.ok(authService.verificar(req));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/resend-code")
+    public ResponseEntity<?> resend(@RequestBody AuthDTOs.ResendRequest req) {
+        try {
+            return ResponseEntity.ok(authService.reenviarCodigo(req));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
 }

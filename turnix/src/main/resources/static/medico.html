@@ -175,7 +175,7 @@ async function iniciarSesion() {
   try {
     const u = document.getElementById('login-user').value.trim();
     const p = document.getElementById('login-pass').value;
-    const r = await api.login(u, p);
+    const r = await api.login(u, p, 'MEDICO');
     if (r.rol !== 'MEDICO' && r.rol !== 'ADMIN') {
       toast('Esta cuenta no es de personal médico', 'error'); return;
     }

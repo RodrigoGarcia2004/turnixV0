@@ -31,11 +31,17 @@ const Turnix = (() => {
       }
       return data;
     },
-    login(usuario, password) {
-      return this.req('/api/auth/login', { method: 'POST', body: JSON.stringify({ usuario, password }) });
+    login(usuario, password, rolEsperado) {
+      return this.req('/api/auth/login', { method: 'POST', body: JSON.stringify({ usuario, password, rolEsperado }) });
     },
     register(payload) {
       return this.req('/api/auth/register', { method: 'POST', body: JSON.stringify(payload) });
+    },
+    verifyCode(email, codigo) {
+      return this.req('/api/auth/verify', { method: 'POST', body: JSON.stringify({ email, codigo }) });
+    },
+    resendCode(email) {
+      return this.req('/api/auth/resend-code', { method: 'POST', body: JSON.stringify({ email }) });
     },
     me() { return this.req('/api/perfil/me'); },
     actualizarPerfil(p) { return this.req('/api/perfil/me', { method: 'PUT', body: JSON.stringify(p) }); },

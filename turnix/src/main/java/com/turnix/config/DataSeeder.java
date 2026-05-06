@@ -20,6 +20,7 @@ public class DataSeeder {
                 m.setRol(Usuario.Rol.MEDICO);
                 m.setNombreCompleto("Dr. García");
                 m.setEmail("dr.garcia@turnix.local");
+                m.setEmailVerificado(true);
                 repo.save(m);
             }
             if (!repo.existsByUsuario("admin")) {
@@ -29,6 +30,7 @@ public class DataSeeder {
                 a.setRol(Usuario.Rol.ADMIN);
                 a.setNombreCompleto("Administrador");
                 a.setEmail("admin@turnix.local");
+                a.setEmailVerificado(true);
                 repo.save(a);
             }
             if (!repo.existsByUsuario("user1")) {
@@ -38,6 +40,7 @@ public class DataSeeder {
                 p.setRol(Usuario.Rol.PACIENTE);
                 p.setNombreCompleto("Juan Pérez");
                 p.setEmail("juan@example.com");
+                p.setEmailVerificado(true); // Usuario demo ya verificado
                 repo.save(p);
             }
         };

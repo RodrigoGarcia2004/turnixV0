@@ -66,7 +66,32 @@
       <div class="form-group"><label>Usuario</label><input type="text" id="reg-user"></div>
       <div class="form-group"><label>Contraseña</label><input type="password" id="reg-pass"></div>
     </div>
-    <button class="btn secondary full" onclick="registrarUsuario()">Crear cuenta</button>
+    <button class="btn secondary full" id="btn-registrar" onclick="registrarUsuario()">Crear cuenta</button>
+  </div>
+</div>
+
+<!-- VERIFICACIÓN EMAIL -->
+<div id="verify-screen" class="container hidden">
+  <div class="card">
+    <div style="text-align:center; margin-bottom:16px;">
+      <div style="font-size:54px;">✉️</div>
+      <h2 style="margin:6px 0 4px; color:var(--primary);">Verifica tu email</h2>
+      <p style="color:var(--muted); margin:0;">Te hemos enviado un código de 6 dígitos a<br><b id="verify-email-label" style="color:var(--text);">tu correo</b></p>
+    </div>
+    <input type="hidden" id="verify-email-hidden">
+    <div class="form-group">
+      <label>Código de verificación</label>
+      <input type="text" id="verify-code" inputmode="numeric" maxlength="6" placeholder="123456" style="font-size:26px; letter-spacing:10px; text-align:center; font-weight:700;">
+    </div>
+    <button class="btn success full" onclick="confirmarCodigo()">Verificar y entrar</button>
+    <div style="text-align:center; margin-top:14px;">
+      <a href="#" onclick="event.preventDefault();reenviarCodigo();" style="color:var(--primary); font-weight:600;">Reenviar código</a>
+      <span style="color:var(--muted); margin:0 10px;">·</span>
+      <a href="#" onclick="event.preventDefault();volverDesdeVerificar();" style="color:var(--muted);">Cancelar</a>
+    </div>
+    <div style="text-align:center; margin-top:8px; font-size:12px; color:var(--muted);">
+      El código caduca en 10 minutos.
+    </div>
   </div>
 </div>
 
@@ -220,24 +245,63 @@ async function iniciarSesion() {
   try {
     const u = document.getElementById('login-user').value.trim();
     const p = document.getElementById('login-pass').value;
-    const r = await api.login(u, p);
+    const r = await api.login(u, p, 'PACIENTE');
     if (r.rol !== 'PACIENTE') { toast('Esta cuenta no es de paciente. Usa el portal médico.', 'error'); return; }
     api.setSession(r.token, r);
     await iniciarApp();
   } catch (e) { toast(e.message, 'error'); }
 }
 async function registrarUsuario() {
+  const email = document.getElementById('reg-email').value.trim();
+  const nombre = document.getElementById('reg-nombre').value.trim();
+  const user = document.getElementById('reg-user').value.trim();
+  const pass = document.getElementById('reg-pass').value;
+  if (!email || !user || !pass) { toast('Usuario, email y contraseña son obligatorios', 'error'); return; }
   try {
-    const r = await api.register({
-      usuario: document.getElementById('reg-user').value.trim(),
-      password: document.getElementById('reg-pass').value,
-      nombreCompleto: document.getElementById('reg-nombre').value.trim(),
-      email: document.getElementById('reg-email').value.trim()
-    });
+    const btn = document.getElementById('btn-registrar');
+    if (btn) { btn.disabled = true; btn.textContent = 'Enviando código…'; }
+    const r = await api.register({ usuario: user, password: pass, nombreCompleto: nombre, email });
+    toast('Código enviado a ' + r.email, 'success');
+    mostrarVerificacion(r.email);
+  } catch (e) {
+    toast(e.message, 'error');
+  } finally {
+    const btn = document.getElementById('btn-registrar');
+    if (btn) { btn.disabled = false; btn.textContent = 'Crear cuenta'; }
+  }
+}
+function mostrarVerificacion(email) {
+  document.getElementById('register-screen').classList.add('hidden');
+  document.getElementById('login-screen').classList.add('hidden');
+  const v = document.getElementById('verify-screen');
+  v.classList.remove('hidden');
+  document.getElementById('verify-email-label').textContent = email;
+  document.getElementById('verify-email-hidden').value = email;
+  const input = document.getElementById('verify-code');
+  input.value = '';
+  input.focus();
+}
+async function confirmarCodigo() {
+  const email = document.getElementById('verify-email-hidden').value;
+  const codigo = document.getElementById('verify-code').value.trim();
+  if (!codigo || codigo.length !== 6) { toast('Introduce el código de 6 dígitos', 'error'); return; }
+  try {
+    const r = await api.verifyCode(email, codigo);
     api.setSession(r.token, r);
-    toast('¡Cuenta creada!', 'success');
+    toast('¡Cuenta verificada!', 'success');
     await iniciarApp();
   } catch (e) { toast(e.message, 'error'); }
+}
+async function reenviarCodigo() {
+  const email = document.getElementById('verify-email-hidden').value;
+  try {
+    await api.resendCode(email);
+    toast('Código reenviado a ' + email, 'success');
+  } catch (e) { toast(e.message, 'error'); }
+}
+function volverDesdeVerificar() {
+  document.getElementById('verify-screen').classList.add('hidden');
+  document.getElementById('login-screen').classList.remove('hidden');
 }
 function mostrarRegistro(){document.getElementById('login-screen').classList.add('hidden');document.getElementById('register-screen').classList.remove('hidden');}
 function volverLogin(){document.getElementById('register-screen').classList.add('hidden');document.getElementById('login-screen').classList.remove('hidden');}
@@ -245,6 +309,8 @@ function volverLogin(){document.getElementById('register-screen').classList.add(
 async function iniciarApp() {
   document.getElementById('login-screen').classList.add('hidden');
   document.getElementById('register-screen').classList.add('hidden');
+  const vs = document.getElementById('verify-screen');
+  if (vs) vs.classList.add('hidden');
   document.getElementById('main-screen').classList.remove('hidden');
   const me = await api.me();
   actualizarPerfilUI(me);
